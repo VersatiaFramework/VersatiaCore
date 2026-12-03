@@ -87,6 +87,7 @@ val deployPlugin = tasks.register<Copy>("deployPlugin") {
     // Local copy: the onlyIf lambda must not capture script fields (configuration cache)
     val targetDir = pluginsDir
     onlyIf("pluginsDir is not set - see local.properties.example") { targetDir.isPresent }
+    doNotTrackState("copies into the server's plugins/ directory, whose files a running server keeps open")
     from(tasks.jar)
     into(targetDir.orElse(layout.buildDirectory.dir("deploy").map { it.asFile.path }))
 }

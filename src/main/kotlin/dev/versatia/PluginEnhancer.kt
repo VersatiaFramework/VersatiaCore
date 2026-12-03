@@ -45,13 +45,21 @@ class PluginEnhancer(private val processors: ProcessorLoader) {
         else -> target.className.substringAfterLast('.')
     }
 
-    /** One line per missing plugin, telling a plugin that is not installed from one that had not started yet. */
+    /**
+     * One line per missing plugin, telling a plugin that is not installed from one that plugin.yml does not name, so it
+     * may start later, and from one it names that did not enable, usually because its own start failed.
+     */
     private fun logSkipped(skipped: List<Pair<EnhancedElement, List<String>>>, context: EnhancementContext) {
         val namesByPlugin = skipped.flatMap { (element, plugins) -> plugins.map { it to skippedName(element, it) } }
             .groupBy({ it.first }, { it.second })
+        val meta = context.plugin.pluginMeta
+        val named = meta.pluginDependencies + meta.pluginSoftDependencies
         for ((plugin, names) in namesByPlugin) {
-            val reason = if (context.plugin.server.pluginManager.getPlugin(plugin) == null) "$plugin is not installed"
-            else "$plugin is installed but was not enabled before ${context.plugin.name}; list it under softdepend: in plugin.yml"
+            val reason = when {
+                context.plugin.server.pluginManager.getPlugin(plugin) == null -> "$plugin is not installed"
+                plugin in named -> "$plugin did not enable; its own error, if its start failed, is earlier in the log"
+                else -> "$plugin is installed but was not enabled before ${context.plugin.name}; list it under softdepend: in plugin.yml"
+            }
             context.plugin.logger.info("Skipped ${names.distinct().joinToString()}: $reason")
         }
     }

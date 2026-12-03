@@ -18,17 +18,17 @@ class ReloadOutcome(val name: String, val plugin: Plugin, val cause: String?, va
     /** What went wrong, said once: the messages of the failure and its causes without the repeated `Plugin X:` prefix. */
     val message get() = reply?.plain()
 
-    /** [message] as a reply: a negative one, the reason in the accent. */
+    /** [message] as a reply: a negative one, what the reason quotes in the accent. */
     val reply
         get() = failure?.let {
             val reason = causesOf(it)
                 .map { e -> (e.message ?: e.javaClass.simpleName).removePrefix("Plugin ${plugin.name}: ") }
                 .fold(listOf<String>()) { messages, message -> if (messages.lastOrNull()?.contains(message) == true) messages else messages + message }
                 .joinToString(": ")
-            if (cause == null) Reply("<negative>{plugin} failed to reload: {reason}", arg("plugin", name), arg("reason", reason))
+            if (cause == null) Reply("<negative>{plugin} failed to reload: {reason}", arg("plugin", name), arg("reason", Reply.quoting("negative", reason)))
             else Reply(
                 "<negative>{plugin} failed to reload after {cause}, whose beans it uses: {reason}. {cause} stays reloaded; fix {plugin} and reload it",
-                arg("plugin", name), arg("cause", cause), arg("reason", reason),
+                arg("plugin", name), arg("cause", cause), arg("reason", Reply.quoting("negative", reason)),
             )
         }
 

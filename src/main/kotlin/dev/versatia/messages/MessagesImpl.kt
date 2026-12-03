@@ -29,10 +29,25 @@ internal class MessagesImpl(private val plugin: Plugin, private val text: Checki
 
     // Tags are checked at once only after the start: the first load comes before the start functions that register tags
     override fun reload() {
-        val loaded = MessageLoader(plugin.name, plugin.dataFolder, text, plugin.logger).load()
+        val loader = MessageLoader(plugin.name, plugin.dataFolder, text, plugin.logger)
+        if (!started) complete(loader)
+        val loaded = loader.load()
         if (started) loaded.values.forEach { it.check(text) }
         bank = loaded
         plugin.logger.fine { "Loaded ${bank.size} messages" }
+    }
+
+    /**
+     * At the plugin's start, adds to its files the messages its JAR ships and they lack, so that a new version of the
+     * plugin brings its new messages; files that cannot be read are left to the load that follows, which says why.
+     */
+    private fun complete(loader: MessageLoader) {
+        val present = try {
+            loader.keys()
+        } catch (_: MessagesLoadException) {
+            return
+        }
+        MessageAdditions.complete(plugin, present)
     }
 
     override fun started() {

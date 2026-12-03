@@ -62,6 +62,9 @@ internal class MessageLoader(private val pluginName: String, private val dataFol
         return enabled
     }
 
+    /** The keys of every message the files hold, read without the warnings a load gives; a broken file is a [MessagesLoadException]. */
+    fun keys(): Set<String> = files().flatMapTo(LinkedHashSet()) { (file, relative) -> collect(read(file, relative), "", relative).map { it.first } }
+
     /** `a.b.c` lies in the groups `a` and `a.b`. */
     private fun groupsOf(key: String) = key.indices.filter { key[it] == '.' }.map { key.substring(0, it) }
 

@@ -15,10 +15,15 @@ import dev.versatia.engine.descriptor.EnhancedElement
 import dev.versatia.engine.descriptor.MemberOwner
 import dev.versatia.engine.descriptor.PropertyTarget
 import dev.versatia.engine.descriptor.SubclassInstances
+import dev.versatia.engine.yaml.appendYaml
 import dev.versatia.resources.ExtractResources
+import dev.versatia.resources.PluginResources
 import dev.versatia.util.config.ConfigurationValueException
 import dev.versatia.util.config.loadYamlOrThrow
+import java.io.IOException
 import org.bukkit.configuration.ConfigurationSection
+import org.bukkit.configuration.InvalidConfigurationException
+import org.bukkit.configuration.file.YamlConfiguration
 
 /**
  * Sets `@Value` properties from the YAML files of the plugin's data folder. It works in `process`
@@ -39,7 +44,10 @@ import org.bukkit.configuration.ConfigurationSection
  * before the tasks restart. The bean classes are
  * marked in the exposed-bean registry, so a reload of the plugin reloads the plugins holding them,
  * and only those. Every receiver is resolved before the first property is set, and a file path
- * that leaves the data folder is refused. See docs/runtime.md.
+ * that leaves the data folder is refused. At the plugin's start, once its resources were
+ * extracted, a file is first completed with the required keys it lacks and its copy in the JAR
+ * has (see [ConfigAdditions]); a reload never completes one, so a key an admin mistyped fails it.
+ * See docs/runtime.md.
  */
 class ValueEnhancementProcessor : EnhancementProcessor {
     override fun process(elements: List<EnhancedElement>, context: EnhancementContext) {
@@ -48,12 +56,16 @@ class ValueEnhancementProcessor : EnhancementProcessor {
             val arguments = element.annotation.arguments
             Binding(target, arguments["file"] as String, arguments["key"] as String, (arguments["mapper"] as? String)?.takeIf { it != NO_MAPPER })
         }
-        val files = bindings.map { it.file }.distinct().associateWith { load(it, context) }
+        val starting = context.event == LifecycleEvent.START
+        val completing = starting && context.state[PluginResources.EXTRACTED] != null
+        val files = bindings.map { it.file }.distinct().associateWith { file ->
+            val loaded = load(file, context)
+            if (completing) complete(file, loaded, bindings.filter { it.file == file && it.required }.map { it.key }, context) ?: loaded else loaded
+        }
         val reader = ValueReader(context.classLoader)
         val values = bindings.map { it to read(it, reader, files.getValue(it.file), context) }
         val (beanValues, rest) = values.partition { (binding, _) -> binding.target.owner == MemberOwner.INSTANCE }
         val (createdValues, otherValues) = rest.partition { (binding, _) -> binding.target.owner == MemberOwner.SUBCLASS_INSTANCE }
-        val starting = context.event == LifecycleEvent.START
         val created = SubclassInstances.of(context)
         val assignments = otherValues.map { (binding, value) -> Assignment(binding, context.receiverOf(binding.target), value) } +
             if (starting) emptyList()
@@ -71,6 +83,9 @@ class ValueEnhancementProcessor : EnhancementProcessor {
 
     private class Binding(val target: PropertyTarget, val file: String, val key: String, val mapper: String?) {
         val description get() = target.description
+
+        /** Whether the key must be in the file: a missing one is an error, as for [ValueReader.read]. */
+        val required get() = !(target.type.nullable || target.type.name == TRACKING && target.type.arguments.single().nullable)
     }
 
     private class Assignment(val binding: Binding, val receiver: Any, val value: Any?)
@@ -86,6 +101,31 @@ class ValueEnhancementProcessor : EnhancementProcessor {
         } catch (e: Exception) {
             throw context.failure("$file could not be read", e)
         }
+    }
+
+    /**
+     * Appends to [file] those of [keys] that [loaded], its content, lacks and its copy in the plugin JAR has, so that a
+     * new version of the plugin brings its new settings to an existing file; the file read again, or null when nothing
+     * was added.
+     */
+    private fun complete(file: String, loaded: ConfigurationSection, keys: List<String>, context: EnhancementContext): ConfigurationSection? {
+        if (keys.all(loaded::contains)) return null
+        val shipped = context.plugin.getResource("${ExtractResources.DIRECTORY}/$file")?.use { stream ->
+            try {
+                YamlConfiguration().apply { loadFromString(stream.readAllBytes().toString(Charsets.UTF_8)) }
+            } catch (e: InvalidConfigurationException) {
+                throw context.failure("the copy of $file in the plugin JAR is not valid YAML: ${e.message}", e)
+            }
+        } ?: return null
+        val addition = ConfigAdditions.of(loaded, shipped, keys, context.plugin.name) ?: return null
+        val shown = listOfNotNull(context.plugin.dataFolder.absoluteFile.parentFile?.name, context.plugin.dataFolder.name, file).joinToString("/")
+        try {
+            appendYaml(context.plugin.dataFolder.resolve(file), addition.text)
+        } catch (e: IOException) {
+            throw context.failure("$shown lacks ${addition.keys.joinToString { "\"$it\"" }}, which could not be added to it: ${e.message}", e)
+        }
+        context.plugin.logger.info("Added the new settings ${addition.keys.joinToString { "\"$it\"" }} to $shown")
+        return load(file, context)
     }
 
     /** A hint for the server admin when the JAR carries a default copy, for the plugin's developer otherwise. */

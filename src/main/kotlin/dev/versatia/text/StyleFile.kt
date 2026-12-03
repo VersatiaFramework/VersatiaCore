@@ -1,6 +1,7 @@
 package dev.versatia.text
 
 import dev.versatia.engine.yaml.TextYaml
+import dev.versatia.engine.yaml.doubleQuoted
 
 /** A styles file cannot be read: invalid YAML, a name that cannot be a style, or MiniMessage that does not exist. */
 internal class StylesLoadException(message: String) : TextException(message)
@@ -42,16 +43,16 @@ internal class StyleFile(private val source: String) {
 
     private fun StringBuilder.nested(node: StyleNode, indent: String) {
         if (node.children.isEmpty()) {
-            appendLine("$indent${node.name}: ${quoted(node.snippet?.source.orEmpty())}")
+            appendLine("$indent${node.name}: ${doubleQuoted(node.snippet?.source.orEmpty())}")
             return
         }
         appendLine("$indent${node.name}:")
-        node.snippet?.let { appendLine("$indent  $OWN: ${quoted(it.source)}") }
+        node.snippet?.let { appendLine("$indent  $OWN: ${doubleQuoted(it.source)}") }
         for (child in node.children.values) nested(child, "$indent  ")
     }
 
     private fun StringBuilder.lacking(existing: StyleNode, shipped: StyleNode, path: String) {
-        if (existing.snippet == null) shipped.snippet?.let { appendLine("$path.$OWN: ${quoted(it.source)}") }
+        if (existing.snippet == null) shipped.snippet?.let { appendLine("$path.$OWN: ${doubleQuoted(it.source)}") }
         for ((key, node) in shipped.children) {
             val child = existing.children[key]
             if (child == null) dotted(node, "$path.${node.name}") else lacking(child, node, "$path.${child.name}")
@@ -59,20 +60,8 @@ internal class StyleFile(private val source: String) {
     }
 
     private fun StringBuilder.dotted(node: StyleNode, path: String) {
-        node.snippet?.let { appendLine("$path: ${quoted(it.source)}") }
+        node.snippet?.let { appendLine("$path: ${doubleQuoted(it.source)}") }
         for (child in node.children.values) dotted(child, "$path.${child.name}")
-    }
-
-    private fun quoted(text: String) = buildString {
-        append('"')
-        for (c in text) when (c) {
-            '\\', '"' -> append('\\').append(c)
-            '\n' -> append("\\n")
-            '\r' -> append("\\r")
-            '\t' -> append("\\t")
-            else -> append(c)
-        }
-        append('"')
     }
 
     private fun collect(section: Map<*, *>, scope: Draft, prefix: String) {

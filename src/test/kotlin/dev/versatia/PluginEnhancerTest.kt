@@ -170,7 +170,25 @@ class PluginEnhancerTest {
     }
 
     @Test
-    fun `logs each missing plugin once, telling one not installed from one not enabled yet`() {
+    fun `logs each missing plugin once, telling one not installed from one not enabled yet`() = assertEquals(
+        listOf(
+            "Skipped Bridge, Hooks, Beacon.always(): Vault is installed but was not enabled before Alpha; list it under softdepend: in plugin.yml",
+            "Skipped Hooks: CommandAPI is not installed",
+        ),
+        skippedLines(softDepend = emptyList()),
+    )
+
+    @Test
+    fun `a missing plugin named under softdepend did not enable, so its own error is the one to look for`() = assertEquals(
+        listOf(
+            "Skipped Bridge, Hooks, Beacon.always(): Vault did not enable; its own error, if its start failed, is earlier in the log",
+            "Skipped Hooks: CommandAPI is not installed",
+        ),
+        skippedLines(softDepend = listOf("Vault")),
+    )
+
+    /** What a start logs about the elements it skips, with Vault installed but not enabled and named under [softDepend] or not. */
+    private fun skippedLines(softDepend: List<String>): List<String> {
         // A function conditional on its own, in a class without the condition, is named as the function
         val ownCondition = EnhancedElement(
             LifecycleProcessors.AUTO_INVOKE,
@@ -188,21 +206,14 @@ class PluginEnhancerTest {
 
             override fun close() = Unit
         }
-        val plugin = fakePlugin("Alpha", installedPlugins = setOf("Vault"))
+        val plugin = fakePlugin("Alpha", installedPlugins = setOf("Vault"), softDepend = softDepend)
         plugin.logger.addHandler(handler)
         try {
             enhancer.enhance(descriptor(pluginBean, bridge, connect, hook, always, ownCondition), testContext("Alpha", PluginStates(), plugin = plugin))
         } finally {
             plugin.logger.removeHandler(handler)
         }
-
-        assertEquals(
-            listOf(
-                "Skipped Bridge, Hooks, Beacon.always(): Vault is installed but was not enabled before Alpha; list it under softdepend: in plugin.yml",
-                "Skipped Hooks: CommandAPI is not installed",
-            ),
-            logged,
-        )
+        return logged
     }
 
     @Test

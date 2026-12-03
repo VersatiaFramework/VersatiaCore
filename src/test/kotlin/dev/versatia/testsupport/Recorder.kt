@@ -10,6 +10,7 @@ import dev.versatia.engine.descriptor.AnnotationOccurrence
 import dev.versatia.engine.descriptor.EnhancedElement
 import dev.versatia.engine.descriptor.VersatiaPluginDescriptor
 import java.io.File
+import java.io.StringReader
 import java.lang.reflect.Proxy
 import java.util.logging.Logger
 import net.kyori.adventure.text.logger.slf4j.ComponentLogger
@@ -49,7 +50,8 @@ object Recorder {
  * behaves like a real plugin's; with [listener] it implements `Listener` too, like a main class that
  * listens to events. The server answers that the caller runs on the main thread while
  * [primaryThread] returns true, by default on the thread creating the plugin, and its scheduler is
- * the [FakeScheduler]. [resources] are the files of its JAR that `getResource` finds, by path.
+ * the [FakeScheduler]. [resources] are the files of its JAR that `getResource` finds, by path, and
+ * [softDepend] the plugins its plugin.yml names under `softdepend:`.
  */
 fun fakePlugin(
     name: String,
@@ -62,6 +64,7 @@ fun fakePlugin(
     installedPlugins: Set<String> = enabledPlugins,
     primaryThread: () -> Boolean = Thread.currentThread().let { creator -> { Thread.currentThread() === creator } },
     resources: Map<String, String> = emptyMap(),
+    softDepend: List<String> = emptyList(),
 ): Plugin {
     val logger = Logger.getLogger("test.$name")
     val componentLogger = Proxy.newProxyInstance(classLoader, arrayOf(ComponentLogger::class.java)) { _, method, _ ->
@@ -75,7 +78,7 @@ fun fakePlugin(
             "getLogger" -> logger
             "getComponentLogger" -> componentLogger
             "getDataFolder" -> dataFolder ?: throw UnsupportedOperationException("FakePlugin $name has no data folder")
-            "getDescription", "getPluginMeta" -> PluginDescriptionFile(name, "0.0.1", main ?: throw UnsupportedOperationException("FakePlugin $name has no main class"))
+            "getDescription", "getPluginMeta" -> description(name, main, softDepend)
             "getServer" -> server
             "getResource" -> resources[args[0]]?.byteInputStream()
             "isEnabled" -> true
@@ -86,6 +89,10 @@ fun fakePlugin(
         }
     } as Plugin
 }
+
+/** The plugin.yml of a fake plugin: its [name], [main] class (a made-up one without it) and [softDepend]. */
+private fun description(name: String, main: String?, softDepend: List<String>) =
+    PluginDescriptionFile(StringReader("name: $name\nversion: 0.0.1\nmain: ${main ?: "test.$name.Main"}\nsoftdepend: [${softDepend.joinToString()}]\n"))
 
 /**
  * A `Server` whose plugin manager records the listeners registered with it, registers event

@@ -53,6 +53,21 @@ class ReplyTest {
     }
 
     @Test
+    fun `a message from elsewhere shows what it quotes as values and nothing in it as tags`() {
+        val reason = "Value at \"shop.tax\" is not a <percent> such as {rate}: \"8\""
+        val failed = Reply("<negative>{plugin} failed to reload: {reason}", arg("plugin", "shop"), arg("reason", Reply.quoting("negative", reason)))
+
+        assertEquals(
+            listOf(
+                "shop" to NamedTextColor.WHITE, " failed to reload: Value at \"" to NamedTextColor.RED, "shop.tax" to NamedTextColor.WHITE,
+                "\" is not a <percent> such as {rate}: \"" to NamedTextColor.RED, "8" to NamedTextColor.WHITE, "\"" to NamedTextColor.RED,
+            ),
+            shownColours(failed.component(text)),
+        )
+        assertEquals("shop failed to reload: $reason", failed.plain())
+    }
+
+    @Test
     fun `a label and a heading are styles too`() {
         val headline = Reply("<neutral><heading>{name}</heading> {version}", arg("name", "Shop"), arg("version", "1.0"))
         val field = Reply("<neutral><label>Reloads cascade to:</label> {plugins}", arg("plugins", listOf("Bank")))
