@@ -2,6 +2,7 @@ package dev.versatia.testsupport
 
 import dev.versatia.text.ServerPresentations
 import dev.versatia.text.ServerStyles
+import dev.versatia.text.ServerTags
 import dev.versatia.text.TextImpl
 import java.io.File
 import net.kyori.adventure.text.Component
@@ -32,11 +33,16 @@ internal fun pluginWithStyles(name: String, defaults: String? = null): Plugin =
     fakePlugin(name, resources = listOfNotNull(defaults?.let { ServerStyles.FILE to it.trimIndent() }).toMap())
 
 /**
- * The `Text` made for the plugin [name] over [styles] and the presentations of [server]; [defaults]
- * is the `styles.yml` that plugin ships, handed over by `reload()`.
+ * The `Text` made for the plugin [name] over [styles], the presentations of [server] and the tags
+ * of [serverTags]; [defaults] is the `styles.yml` that plugin ships, handed over by `reload()`.
  */
-internal fun textOf(styles: ServerStyles = serverStyles(), name: String = "Shop", defaults: String? = null, server: ServerPresentations = ServerPresentations()) =
-    TextImpl(styles, server, pluginWithStyles(name, defaults))
+internal fun textOf(
+    styles: ServerStyles = serverStyles(),
+    name: String = "Shop",
+    defaults: String? = null,
+    server: ServerPresentations = ServerPresentations(),
+    serverTags: ServerTags = ServerTags(),
+) = TextImpl(styles, server, serverTags, pluginWithStyles(name, defaults))
 
 /**
  * The text of [component] in pieces, each with the colour a player sees it in, whatever the

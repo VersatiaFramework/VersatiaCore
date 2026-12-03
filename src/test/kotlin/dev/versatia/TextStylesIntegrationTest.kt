@@ -27,6 +27,7 @@ import dev.versatia.testsupport.stylesFile
 import dev.versatia.testsupport.testContext
 import dev.versatia.text.ServerPresentations
 import dev.versatia.text.ServerStyles
+import dev.versatia.text.ServerTags
 import dev.versatia.text.Text
 import dev.versatia.text.TextImpl
 import java.io.File
@@ -61,6 +62,7 @@ class TextStylesIntegrationTest {
     private val plugin = Plugin::class.qualifiedName!!
     private val styles = ServerStyles::class.java.name
     private val presentations = ServerPresentations::class.java.name
+    private val serverTags = ServerTags::class.java.name
 
     /** The text beans of VersatiaCore: its styles, and the `Text` and `Messages` made for every plugin. */
     private val textBeans = descriptor(
@@ -74,11 +76,15 @@ class TextStylesIntegrationTest {
             ClassTarget(presentations, listOf(presentations), emptyList(), emptyList(), Instantiator.Direct { ServerPresentations() }),
         ),
         EnhancedElement(
+            BeanProcessors.LOCAL, Phase.PLUGIN_START_ONLY, AnnotationOccurrence(LocalBean::class.java.name),
+            ClassTarget(serverTags, listOf(serverTags), emptyList(), emptyList(), Instantiator.Direct { ServerTags() }),
+        ),
+        EnhancedElement(
             BeanProcessors.EXPOSE_PROTOTYPE, Phase.PLUGIN_START_ONLY, AnnotationOccurrence(ExposePrototype::class.java.name),
             ClassTarget(
                 TextImpl::class.java.name, listOf(TextImpl::class.java.name, Text::class.java.name, Reloadable::class.java.name), emptyList(),
-                listOf(Parameter(styles), Parameter(presentations), Parameter(plugin)),
-                Instantiator.Direct { args -> TextImpl(args[0] as ServerStyles, args[1] as ServerPresentations, args[2] as Plugin) },
+                listOf(Parameter(styles), Parameter(presentations), Parameter(serverTags), Parameter(plugin)),
+                Instantiator.Direct { args -> TextImpl(args[0] as ServerStyles, args[1] as ServerPresentations, args[2] as ServerTags, args[3] as Plugin) },
             ),
         ),
         EnhancedElement(

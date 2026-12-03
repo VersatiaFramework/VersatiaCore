@@ -13,24 +13,26 @@ of its own:
   into another plugin, and they vanish when that plugin is disabled, because the instance belongs
   to the consumer's bean session. The built-in presentations (`BuiltInPresentations`) are one
   shared `Presenters` used as the fallback of every instance. It takes the consuming `Plugin`,
-  VersatiaCore's `ServerStyles` and VersatiaCore's `ServerPresentations`.
+  VersatiaCore's `ServerStyles`, `ServerPresentations` and `ServerTags`.
 - `MessagesImpl`, the bank behind `Messages`, taking the consuming `Plugin` and its `Text`. The
   runtime hands every consumer an instance made with its own plugin, whose `messages/` directory is
   read, and the `Text` instance made for that consumer, the same one its own beans inject, so the
   presentations the consumer registered apply to its messages.
 
 Nothing about them is kept in VersatiaCore itself: every instance belongs to the consumer's bean
-session, and a plugin that never injects them never has one. What the plugins share are two
+session, and a plugin that never injects them never has one. What the plugins share are three
 `@LocalBean`s of VersatiaCore that every `TextImpl` receives as the owner's arguments:
-`ServerStyles`, the styles of `plugins/VersatiaCore/styles.yml` (see [Styles](#styles)), and
+`ServerStyles`, the styles of `plugins/VersatiaCore/styles.yml` (see [Styles](#styles)),
 `ServerPresentations`, what the `@ServerPresentation` beans of the running plugins present (see
-[Server presentations](#server-presentations)).
+[Server presentations](#server-presentations)), and `ServerTags`, the tags their `@ServerTag` beans
+add (see [Server tags](#server-tags)).
 
 ## Two packages
 
 The packages mirror the API's. `dev.versatia.text` holds the parser (`TextImpl`,
 `ArgumentResolver`, `Substitution`, `Presenters`, `BuiltInPresentations`, `LegacyColorCodes`), the
-presentations of the server (`ServerPresentations`, `ServerPresentationEnhancementProcessor`) and
+presentations and tags of the server (`ServerPresentations`, `ServerPresentationEnhancementProcessor`,
+`ServerTags`, `ServerTagEnhancementProcessor`) and
 the styles (`ServerStyles`, `StyleFile`, `StyleSheet`, `StyleSnippet`, `TagNames`), and never
 refers to `messages`; `dev.versatia.messages` holds the bank (`MessagesImpl`, `MessageLoader`,
 `MessageImpl`) and reaches the parser through the `Text` interface and its Core-internal extension
@@ -242,6 +244,22 @@ a `TextImpl`. The offer is withdrawn by an `AutoCloseable` entry the processor p
 plugin's state, closed when the state is dropped: at stop, after the stop functions and before the
 plugin's beans are closed, and also when the start fails after the offer. A reload touches
 nothing: the bean, and so its presentation, lives as long as the plugin.
+
+## Server tags
+
+`ServerTags`, a `@LocalBean` of VersatiaCore, holds what the `@ServerTag` beans of the running
+plugins offer, per offer the owning plugin, the bean class, the name in lower case, whether it is
+`@Primary` and the `ArgumentTag`, with the same rules as `ServerPresentations`: one tag in use per
+name, a refused offer naming every competitor, immutable state in volatile fields. `inUse` is a
+new map at every change, so `TextImpl` keeps its constant texts per sheet and per map and drops
+them when either is replaced. `ArgumentResolver` takes the plugin's own tags and the server's
+apart: its own tag wins over a style of its name, a server tag only when written with arguments,
+so a style `<money>` and a tag `<money:5>` live side by side.
+
+`ServerTagEnhancementProcessor` mirrors the presentations' processor: it reads the name from the
+annotation's `name` argument, refuses one MiniMessage resolves itself or one starting with
+`versatia-`, which KSP cannot know of, offers every tag of the plugin at once and withdraws them
+through an `AutoCloseable` entry of the plugin's state.
 
 A presenter runs in the parse of whichever plugin shows the value, on that thread; what it throws
 is a `PresentationException` of that parse like any presentation's. The descriptor records the

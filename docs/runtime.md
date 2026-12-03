@@ -508,6 +508,13 @@ record for `Presenter`, to VersatiaCore's `ServerPresentations`, all of them or 
 a failed start. A refused offer fails the start; reloads touch nothing. See
 [messages.md](messages.md#server-presentations).
 
+## Server tags (`text`)
+
+`ServerTagEnhancementProcessor` receives the `ClassTarget`s of `@ServerTag` and offers every bean
+instance as an `ArgumentTag`, under the name of its annotation, to VersatiaCore's `ServerTags`, in
+the same completion action and with the same withdrawal as server presentations. See
+[messages.md](messages.md#server-tags).
+
 ## Tasks (`task`)
 
 The coroutines of every plugin run on one loop on the server thread. VersatiaAPI's `task` package

@@ -26,7 +26,10 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
  */
 internal class ArgumentResolver(
     private val values: Map<String, Any?>,
+    /** The plugin's own argument tags, by name in lower case. */
     private val tags: Map<String, ArgumentTag>,
+    /** The server's tags, by name in lower case, which yield to a style of their name when written without arguments. */
+    private val serverTags: Map<String, ArgumentTag>,
     private val presenters: Presenters,
     private val sheet: StyleSheet,
     private val checking: Boolean = false,
@@ -47,14 +50,16 @@ internal class ArgumentResolver(
 
     override fun get(name: String) = if (name in values) values[name] else throw UnknownArgumentException(name, names)
 
-    fun substitute(input: String) = Substitution({ it in tags || it in sheet.names || TagNames.STANDARD.has(it) || noted(it) }, ::placeholder, ::plain).rewrite(input)
+    fun substitute(input: String) = Substitution({ it in tags || it in serverTags || it in sheet.names || TagNames.STANDARD.has(it) || noted(it) }, ::placeholder, ::plain).rewrite(input)
 
-    override fun has(name: String) = name == TagNames.CLICK || name in placeholders || name in tags || name in sheet.names || noted(name)
+    override fun has(name: String) = name == TagNames.CLICK || name in placeholders || name in tags || name in serverTags || name in sheet.names || noted(name)
 
-    /** A registered tag wins over a style of its name: it is the plugin's own. MiniMessage's `<click>` comes here too, the reader leaving it out. */
+    /**
+     * The plugin's own tag wins over a style of its name; a server tag only when written with
+     * arguments, so `<money>` stays the style and `<money:5>` is the tag. MiniMessage's `<click>` comes here too, the reader leaving it out. */
     override fun resolve(name: String, arguments: ArgumentQueue, ctx: Context): Tag? {
         placeholders[name]?.let { return it() }
-        val tag = tags[name]
+        val tag = tags[name] ?: serverTags[name]?.takeIf { arguments.hasNext() || name !in sheet.names }
         return when {
             tag != null && checking -> NOTHING
             tag != null -> try {

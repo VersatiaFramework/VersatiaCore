@@ -482,6 +482,33 @@ class TextStylesTest {
     }
 
     @Test
+    fun `a server tag yields to a style of its name unless written with arguments, and to the plugin's own tag`() {
+        val serverTags = ServerTags()
+        val text = textOf(serverStyles(server, "money: \"<gold>\""), serverTags = serverTags)
+        serverTags.offer(listOf(ServerTags.Offer("Economy", "MoneyTag", "money", false) { arguments, _, _ -> Tag.selfClosingInserting(text("${arguments.pop().value()} coins")) }))
+        val plain = PlainTextComponentSerializer.plainText()
+
+        assertEquals(listOf("5" to NamedTextColor.GOLD, " paid" to null), shownColours(text.parse("<money>5</money> paid")))
+        assertEquals("5 coins paid", plain.serialize(text.parse("<MONEY:5> paid")))
+        text.check("<money:5>")
+
+        text.tag("money") { _, _, _ -> Tag.selfClosingInserting(text("own")) }
+        assertEquals("own", plain.serialize(text.parse("<money:5>")))
+    }
+
+    @Test
+    fun `a constant text is parsed again once the server's tags change`() {
+        val serverTags = ServerTags()
+        val text = textOf(serverStyles(server, "rank: \"<gold>\""), serverTags = serverTags)
+        val styled = text.parse("<rank>")
+        assertSame(styled, text.parse("<rank>"))
+
+        serverTags.offer(listOf(ServerTags.Offer("Guild", "RankTag", "rank", false) { _, _, _ -> Tag.selfClosingInserting(text("Captain")) }))
+        assertEquals("Captain", PlainTextComponentSerializer.plainText().serialize(text.parse("<rank:x>")))
+        assertNotSame(styled, text.parse("<rank>"))
+    }
+
+    @Test
     fun `a constant text is parsed once per version of the styles`() {
         val styles = serverStyles(server, "accent: \"<gold>\"")
         val text = textOf(styles)

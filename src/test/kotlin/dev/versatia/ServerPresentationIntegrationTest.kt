@@ -22,9 +22,12 @@ import dev.versatia.testsupport.fakePlugin
 import dev.versatia.testsupport.testContext
 import dev.versatia.text.ServerPresentations
 import dev.versatia.text.ServerStyles
+import dev.versatia.text.ServerTags
 import dev.versatia.text.Text
 import dev.versatia.text.TextImpl
 import dev.versatia.text.UnknownPropertyException
+import dev.versatia.text.UnknownTagException
+import net.kyori.adventure.text.minimessage.tag.Tag
 import dev.versatia.text.arg
 import dev.versatia.text.present
 import dev.versatia.text.presentation
@@ -46,8 +49,9 @@ class Hero(val name: String)
 
 /**
  * End to end, compiled with the real KSP processor and run through the runtime: a provider's
- * `@ServerPresentation` bean adds `{hero.rank}` to how every plugin shows a `Hero`, in use from
- * the provider's start until its stop, and a second provider of the same type needs `@Primary`.
+ * `@ServerPresentation` bean adds `{hero.rank}` to how every plugin shows a `Hero`, and its
+ * `@ServerTag` bean adds `<rank>` to every plugin's texts, both in use from the provider's start
+ * until its stop; a second provider of the same type or tag needs `@Primary`.
  * The text beans of VersatiaCore are declared here as its descriptor declares them. See
  * docs/messages.md.
  */
@@ -65,6 +69,7 @@ class ServerPresentationIntegrationTest {
     private val plugin = Plugin::class.qualifiedName!!
     private val styles = ServerStyles::class.java.name
     private val presentations = ServerPresentations::class.java.name
+    private val serverTags = ServerTags::class.java.name
 
     private val textBeans = descriptor(
         EnhancedElement(BeanProcessors.PLUGIN, Phase.PLUGIN_RELOAD_OR_START, AnnotationOccurrence(PluginBean::class.java.name), PluginTarget(TEXT_CORE_MAIN, listOf(TEXT_CORE_MAIN, plugin), emptyList())),
@@ -77,11 +82,15 @@ class ServerPresentationIntegrationTest {
             ClassTarget(presentations, listOf(presentations), emptyList(), emptyList(), Instantiator.Direct { ServerPresentations() }),
         ),
         EnhancedElement(
+            BeanProcessors.LOCAL, Phase.PLUGIN_START_ONLY, AnnotationOccurrence(LocalBean::class.java.name),
+            ClassTarget(serverTags, listOf(serverTags), emptyList(), emptyList(), Instantiator.Direct { ServerTags() }),
+        ),
+        EnhancedElement(
             BeanProcessors.EXPOSE_PROTOTYPE, Phase.PLUGIN_START_ONLY, AnnotationOccurrence(ExposePrototype::class.java.name),
             ClassTarget(
                 TextImpl::class.java.name, listOf(TextImpl::class.java.name, Text::class.java.name, Reloadable::class.java.name), emptyList(),
-                listOf(Parameter(styles), Parameter(presentations), Parameter(plugin)),
-                Instantiator.Direct { args -> TextImpl(args[0] as ServerStyles, args[1] as ServerPresentations, args[2] as Plugin) },
+                listOf(Parameter(styles), Parameter(presentations), Parameter(serverTags), Parameter(plugin)),
+                Instantiator.Direct { args -> TextImpl(args[0] as ServerStyles, args[1] as ServerPresentations, args[2] as ServerTags, args[3] as Plugin) },
             ),
         ),
     )
@@ -107,9 +116,14 @@ class ServerPresentationIntegrationTest {
             import dev.versatia.lifecycle.AutoInvoke
             import dev.versatia.testsupport.Recorder
             import dev.versatia.text.Presenter
+            import dev.versatia.text.ArgumentTag
             import dev.versatia.text.ServerPresentation
+            import dev.versatia.text.ServerTag
             import dev.versatia.text.Text
             import dev.versatia.text.presentation
+            import dev.versatia.text.require
+            import net.kyori.adventure.text.Component
+            import net.kyori.adventure.text.minimessage.tag.Tag
 
             class ${name}Plugin : VersatiaPlugin()
 
@@ -148,6 +162,23 @@ class ServerPresentationIntegrationTest {
         @ServerPresentation${if (primary) " @Primary" else ""}
         class HeroCard(private val ranks: Ranks) : Presenter<Hero> {
             override fun present(value: Hero) = presentation { property("rank") { ranks.of(value) } }
+        }
+        """,
+    )
+
+    /** A provider adding `<rank>`, the rank of the `hero` argument, read from a bean of its own. */
+    private fun tagProvider(name: String, rank: String, primary: Boolean = false) = plugin(
+        name,
+        """
+        @LocalBean
+        class Ranks {
+            fun of(hero: Hero) = "$rank"
+        }
+
+        @ServerTag("Rank")${if (primary) " @Primary" else ""}
+        class RankTag(private val ranks: Ranks) : ArgumentTag {
+            override fun resolve(arguments: net.kyori.adventure.text.minimessage.tag.resolver.ArgumentQueue, context: net.kyori.adventure.text.minimessage.Context, values: dev.versatia.text.Arguments) =
+                Tag.selfClosingInserting(Component.text(ranks.of(values.require<Hero>("hero"))))
         }
         """,
     )
@@ -199,6 +230,42 @@ class ServerPresentationIntegrationTest {
         assertEquals("Lord", shop.plain("{hero.rank}"))
         runtime.disable(council)
         assertEquals("Captain", shop.plain("{hero.rank}"))
+    }
+
+    @Test
+    fun `a provider's tag reaches a plugin that started before it, yields to the plugin's own and goes with its stop`() {
+        startTextCore()
+        val shop = consumer()
+        assertFailsWith<UnknownTagException> { shop.plain("<rank>") }
+
+        val guild = tagProvider("Guild", "Captain")
+        runtime.enhance(guild)
+        assertEquals("Ann is Captain", shop.plain("{hero} is <RANK>"))
+        shop.check("<rank>")
+
+        runtime.reload(guild)
+        assertEquals("Captain", shop.plain("<rank>"))
+
+        val order = tagProvider("Order", "Knight")
+        val error = assertFailsWith<EnhancementException> { runtime.enhance(order) }
+        assertContains(
+            causes(error),
+            "Plugin Order: The server tag \"rank\" would be added by several beans: com.example.guild.RankTag of Guild, com.example.order.RankTag of Order; " +
+                "mark the one to use @Primary, or remove the others",
+        )
+
+        val council = tagProvider("Council", "Lord", primary = true)
+        runtime.enhance(council)
+        assertEquals("Lord", shop.plain("<rank>"))
+        runtime.disable(council)
+        assertEquals("Captain", shop.plain("<rank>"))
+
+        shop.tag("rank") { _, _, _ -> Tag.selfClosingInserting(Component.text("Shopkeeper")) }
+        assertEquals("Shopkeeper", shop.plain("<rank>"), "the plugin's own tag wins")
+
+        val other = (Recorder.instanceOf("Guild.text") as Text)
+        runtime.disable(guild)
+        assertFailsWith<UnknownTagException> { other.plain("<rank>") }
     }
 
     private companion object {
