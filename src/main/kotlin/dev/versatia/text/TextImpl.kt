@@ -9,12 +9,6 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.plugin.Plugin
 
-/** A [Text] that can read a text for its tags alone, which is how a bank of messages is checked before any of them is used. */
-internal interface CheckingText : Text {
-    /** Throws what [parse] would throw for a tag of [input] that does not exist; no argument is needed and none is read. */
-    fun check(input: String)
-}
-
 /**
  * One per consuming plugin: its presentations and tags are its own, the built-in presentations,
  * the presentations of the [server] and its [styles] are shared. At the start and at every reload
@@ -23,7 +17,7 @@ internal interface CheckingText : Text {
  * of them are kept; registering a tag or a change of the styles drops them.
  */
 @ExposePrototype
-internal class TextImpl(private val styles: ServerStyles, val server: ServerPresentations, private val plugin: Plugin) : CheckingText, Reloadable {
+internal class TextImpl(private val styles: ServerStyles, val server: ServerPresentations, private val plugin: Plugin) : Text, Reloadable {
     override val miniMessage: MiniMessage = MiniMessage.miniMessage()
     private val presenters = Presenters(server, BuiltInPresentations.presenters)
     private val tags: MutableMap<String, ArgumentTag> = ConcurrentHashMap()

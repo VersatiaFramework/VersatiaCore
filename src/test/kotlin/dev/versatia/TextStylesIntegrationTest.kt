@@ -25,7 +25,6 @@ import dev.versatia.testsupport.descriptor
 import dev.versatia.testsupport.fakePlugin
 import dev.versatia.testsupport.stylesFile
 import dev.versatia.testsupport.testContext
-import dev.versatia.text.CheckingText
 import dev.versatia.text.ServerPresentations
 import dev.versatia.text.ServerStyles
 import dev.versatia.text.Text
@@ -62,7 +61,6 @@ class TextStylesIntegrationTest {
     private val plugin = Plugin::class.qualifiedName!!
     private val styles = ServerStyles::class.java.name
     private val presentations = ServerPresentations::class.java.name
-    private val checkingText = CheckingText::class.java.name
 
     /** The text beans of VersatiaCore: its styles, and the `Text` and `Messages` made for every plugin. */
     private val textBeans = descriptor(
@@ -78,7 +76,7 @@ class TextStylesIntegrationTest {
         EnhancedElement(
             BeanProcessors.EXPOSE_PROTOTYPE, Phase.PLUGIN_START_ONLY, AnnotationOccurrence(ExposePrototype::class.java.name),
             ClassTarget(
-                TextImpl::class.java.name, listOf(TextImpl::class.java.name, checkingText, Text::class.java.name, Reloadable::class.java.name), emptyList(),
+                TextImpl::class.java.name, listOf(TextImpl::class.java.name, Text::class.java.name, Reloadable::class.java.name), emptyList(),
                 listOf(Parameter(styles), Parameter(presentations), Parameter(plugin)),
                 Instantiator.Direct { args -> TextImpl(args[0] as ServerStyles, args[1] as ServerPresentations, args[2] as Plugin) },
             ),
@@ -87,7 +85,7 @@ class TextStylesIntegrationTest {
             BeanProcessors.EXPOSE_PROTOTYPE, Phase.PLUGIN_START_ONLY, AnnotationOccurrence(ExposePrototype::class.java.name),
             ClassTarget(
                 MessagesImpl::class.java.name, listOf(MessagesImpl::class.java.name, Messages::class.java.name, Reloadable::class.java.name, StartAware::class.java.name), emptyList(),
-                listOf(Parameter(plugin), Parameter(checkingText)), Instantiator.Direct { args -> MessagesImpl(args[0] as Plugin, args[1] as CheckingText) },
+                listOf(Parameter(plugin), Parameter(Text::class.java.name)), Instantiator.Direct { args -> MessagesImpl(args[0] as Plugin, args[1] as Text) },
             ),
         ),
     )

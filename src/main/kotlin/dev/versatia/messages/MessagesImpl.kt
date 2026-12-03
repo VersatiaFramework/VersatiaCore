@@ -3,7 +3,7 @@ package dev.versatia.messages
 import dev.versatia.di.ExposePrototype
 import dev.versatia.di.Reloadable
 import dev.versatia.di.StartAware
-import dev.versatia.text.CheckingText
+import dev.versatia.text.Text
 import org.bukkit.plugin.Plugin
 
 /**
@@ -14,7 +14,7 @@ import org.bukkit.plugin.Plugin
  * functions register are in place, and each later one before it replaces the bank.
  */
 @ExposePrototype
-internal class MessagesImpl(private val plugin: Plugin, private val text: CheckingText) : Messages, Reloadable, StartAware {
+internal class MessagesImpl(private val plugin: Plugin, private val text: Text) : Messages, Reloadable, StartAware {
     @Volatile
     private var bank: Map<String, MessageImpl> = emptyMap()
     private var started = false

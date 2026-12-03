@@ -3,7 +3,6 @@ package dev.versatia.messages
 import dev.versatia.VersatiaEngine
 import dev.versatia.broadcast
 import dev.versatia.text.Argument
-import dev.versatia.text.CheckingText
 import dev.versatia.text.Text
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.JoinConfiguration
@@ -34,7 +33,7 @@ internal class MessageImpl(
     }
 
     /** Fails when a line uses a tag that does not exist, naming the key and the file as a load error does. */
-    fun check(text: CheckingText) = try {
+    fun check(text: Text) = try {
         texts.forEach(text::check)
     } catch (e: RuntimeException) {
         throw MessagesLoadException(plugin, "message \"$key\" in $file cannot be shown: ${e.message}")

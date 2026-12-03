@@ -20,7 +20,6 @@ import dev.versatia.testsupport.Recorder
 import dev.versatia.testsupport.descriptor
 import dev.versatia.testsupport.fakePlugin
 import dev.versatia.testsupport.testContext
-import dev.versatia.text.CheckingText
 import dev.versatia.text.ServerPresentations
 import dev.versatia.text.ServerStyles
 import dev.versatia.text.Text
@@ -80,7 +79,7 @@ class ServerPresentationIntegrationTest {
         EnhancedElement(
             BeanProcessors.EXPOSE_PROTOTYPE, Phase.PLUGIN_START_ONLY, AnnotationOccurrence(ExposePrototype::class.java.name),
             ClassTarget(
-                TextImpl::class.java.name, listOf(TextImpl::class.java.name, CheckingText::class.java.name, Text::class.java.name, Reloadable::class.java.name), emptyList(),
+                TextImpl::class.java.name, listOf(TextImpl::class.java.name, Text::class.java.name, Reloadable::class.java.name), emptyList(),
                 listOf(Parameter(styles), Parameter(presentations), Parameter(plugin)),
                 Instantiator.Direct { args -> TextImpl(args[0] as ServerStyles, args[1] as ServerPresentations, args[2] as Plugin) },
             ),
